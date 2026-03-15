@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Firewall — Live Dashboard</title>
+<style>
+:root {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --border: #30363d;
+  --text: #e6edf3;
+  --text-muted: #8b949e;
+  --allow: #3fb950;
+  --allow-bg: rgba(63,185,80,0.12);
+  --alert: #d29922;
+  --alert-bg: rgba(210,153,34,0.12);
+  --block: #f85149;
+  --block-bg: rgba(248,81,73,0.12);
+  --accent: #58a6ff;
+  --accent-bg: rgba(88,166,255,0.1);
+  --radius: 10px;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+  background: var(--bg); color: var(--text); line-height: 1.5;
+  min-height: 100vh;
+}
+header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 28px; border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+header h1 { font-size: 20px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+header h1 span.icon { font-size: 26px; }
+.status-bar { display: flex; align-items: center; gap: 18px; font-size: 13px; color: var(--text-muted); }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.status-dot.online { background: var(--allow); box-shadow: 0 0 6px var(--allow); }
+.status-dot.offline { background: var(--block); }
+
+main { max-width: 1320px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 20px; }
+
+.metrics-row {
+  display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px;
+}
+.metric-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 18px; text-align: center;
+}
+.metric-card .value { font-size: 32px; font-weight: 700; margin: 4px 0; }
+.metric-card .label { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+.metric-card.allow .value { color: var(--allow); }
+.metric-card.alert .value { color: var(--alert); }
+.metric-card.block .value { color: var(--block); }
+.metric-card.total .value { color: var(--accent); }
+
+.panels { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); overflow: hidden;
+}
+.card-header {
+  padding: 14px 18px; border-bottom: 1px solid var(--border);
+  display: flex; justify-content: space-between; align-items: center;
+  font-weight: 600; font-size: 14px;
+}
+.card-body { padding: 18px; }
+
+.policy-list { list-style: none; display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; }
+.policy-item {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 14px; border-radius: 8px; font-size: 13px;
+  background: var(--bg); border: 1px solid var(--border);
+}
+.policy-item .badge {
+  padding: 2px 10px; border-radius: 12px; font-size: 11px; font-weight: 600; text-transform: uppercase;
+}
+.badge-allow { background: var(--allow-bg); color: var(--allow); }
+.badge-alert { background: var(--alert-bg); color: var(--alert); }
+.badge-block { background: var(--block-bg); color: var(--block); }
+.policy-item .pid { font-weight: 600; color: var(--accent); min-width: 140px; }
+.policy-item .conds { color: var(--text-muted); flex: 1; margin: 0 12px; font-size: 12px; }
+
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+label { font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 4px; }
+input, select {
+  width: 100%; padding: 9px 12px; background: var(--bg); border: 1px solid var(--border);
+  border-radius: 6px; color: var(--text); font-size: 13px; outline: none;
+}
+input:focus, select:focus { border-color: var(--accent); }
+
+.btn-row { display: flex; gap: 10px; margin-top: 14px; }
+button {
+  padding: 10px 20px; border: none; border-radius: 8px; cursor: pointer;
+  font-size: 13px; font-weight: 600; transition: all 0.15s;
+}
+button:active { transform: scale(0.97); }
+.btn-primary { background: var(--accent); color: #fff; }
+.btn-primary:hover { background: #79b8ff; }
+.btn-success { background: var(--allow); color: #fff; }
+.btn-success:hover { opacity: 0.85; }
+.btn-warning { background: var(--alert); color: #000; }
+.btn-warning:hover { opacity: 0.85; }
+.btn-danger { background: var(--block); color: #fff; }
+.btn-danger:hover { opacity: 0.85; }
+.btn-ghost { background: transparent; color: var(--text-muted); border: 1px solid var(--border); }
+.btn-ghost:hover { border-color: var(--text); color: var(--text); }
+button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.log-controls {
+  display: flex; gap: 10px; align-items: center;
+}
+.log-controls select { width: auto; min-width: 100px; }
+.log-list { list-style: none; display: flex; flex-direction: column; gap: 6px; max-height: 450px; overflow-y: auto; padding: 14px 18px; }
+.log-entry {
+  display: grid; grid-template-columns: 80px 70px 1fr auto; gap: 12px;
+  align-items: center; padding: 10px 14px; border-radius: 8px;
+  font-size: 13px; animation: slideIn 0.3s ease-out;
+  background: var(--bg); border: 1px solid var(--border);
+}
+.log-entry .time { color: var(--text-muted); font-family: monospace; font-size: 12px; }
+.log-entry .route { font-family: monospace; font-size: 12px; color: var(--text-muted); }
+.log-entry .details { font-size: 11px; color: var(--text-muted); text-align: right; }
+.log-entry.allow { border-left: 3px solid var(--allow); }
+.log-entry.alert { border-left: 3px solid var(--alert); }
+.log-entry.block { border-left: 3px solid var(--block); }
+
+.decision-tag { font-weight: 700; font-size: 12px; letter-spacing: 0.5px; }
+.decision-tag.allow { color: var(--allow); }
+.decision-tag.alert { color: var(--alert); }
+.decision-tag.block { color: var(--block); }
+
+.empty-state { padding: 40px; text-align: center; color: var(--text-muted); font-size: 14px; }
+.spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.6s linear infinite; }
+
+.bar-chart { display: flex; align-items: flex-end; gap: 3px; height: 40px; margin-top: 8px; }
+.bar-chart .bar {
+  flex: 1; border-radius: 3px 3px 0 0; min-height: 2px;
+  transition: height 0.4s ease;
+}
+
+.add-policy-form { display: none; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.add-policy-form.visible { display: block; }
+.add-policy-form .form-grid { grid-template-columns: 1fr 1fr 1fr; }
+
+.demo-progress { margin-top: 10px; font-size: 13px; color: var(--text-muted); }
+.demo-progress .bar-fill {
+  height: 4px; border-radius: 2px; background: var(--accent);
+  transition: width 0.3s ease; margin-top: 6px;
+}
+
+@keyframes slideIn { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:translateY(0); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 900px) {
+  .metrics-row { grid-template-columns: repeat(3, 1fr); }
+  .panels { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1><span class="icon">&#9670;</span> AI Firewall Dashboard</h1>
+  <div class="status-bar">
+    <span>System: <span class="status-dot" id="statusDot"></span> <span id="statusText">Checking...</span></span>
+    <span>Queue: <strong id="queueDepth">-</strong></span>
+  </div>
+</header>
+
+<main>
+  <!-- METRICS -->
+  <div class="metrics-row">
+    <div class="metric-card allow"><div class="value" id="mAllow">0</div><div class="label">Allowed</div></div>
+    <div class="metric-card alert"><div class="value" id="mAlert">0</div><div class="label">Alerted</div></div>
+    <div class="metric-card block"><div class="value" id="mBlock">0</div><div class="label">Blocked</div></div>
+    <div class="metric-card total"><div class="value" id="mTotal">0</div><div class="label">Total</div></div>
+    <div class="metric-card"><div class="value" id="mScore">—</div><div class="label">Avg AI Score</div></div>
+    <div class="metric-card"><div class="value" id="mTime">—</div><div class="label">Avg Latency</div></div>
+  </div>
+
+  <!-- PANELS -->
+  <div class="panels">
+    <!-- POLICIES -->
+    <div class="card">
+      <div class="card-header">
+        <span>Security Policies</span>
+        <button class="btn-ghost" onclick="toggleAddPolicy()" id="addPolicyBtn">+ Add</button>
+      </div>
+      <div class="card-body">
+        <ul class="policy-list" id="policyList"><li class="empty-state">No policies loaded</li></ul>
+        <div class="add-policy-form" id="addPolicyForm">
+          <div class="form-grid">
+            <div><label>Policy ID</label><input id="npId" placeholder="P-005"></div>
+            <div><label>Field</label>
+              <select id="npField">
+                <option value="destination_port">destination_port</option>
+                <option value="source_ip">source_ip</option>
+                <option value="destination_ip">destination_ip</option>
+                <option value="protocol">protocol</option>
+              </select>
+            </div>
+            <div><label>Operator</label>
+              <select id="npOp"><option>==</option><option>!=</option><option>&gt;</option><option>&lt;</option><option>&gt;=</option><option>&lt;=</option><option>in</option><option>not_in</option></select>
+            </div>
+            <div><label>Value</label><input id="npVal" placeholder="443"></div>
+            <div><label>Action</label>
+              <select id="npAction"><option value="block">block</option><option value="alert">alert</option><option value="allow">allow</option></select>
+            </div>
+            <div style="display:flex;align-items:flex-end"><button class="btn-primary" onclick="createPolicy()">Create</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SUBMIT + DEMO -->
+    <div class="card">
+      <div class="card-header"><span>Submit Connection</span></div>
+      <div class="card-body">
+        <div class="form-grid">
+          <div><label>Source IP</label><input id="cSrc" value="192.168.1.10"></div>
+          <div><label>Destination IP</label><input id="cDst" value="10.0.0.5"></div>
+          <div><label>Destination Port</label><input id="cPort" type="number" value="443"></div>
+          <div><label>Protocol</label>
+            <select id="cProto"><option>TCP</option><option>UDP</option></select>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn-primary" onclick="submitConnection()" id="submitBtn">Submit</button>
+          <button class="btn-success" onclick="runDemo(10)" id="demoBtn10">Demo 10</button>
+          <button class="btn-warning" onclick="runDemo(50)" id="demoBtn50">Demo 50</button>
+          <button class="btn-danger" onclick="runDemo(200)" id="demoBtn200">Load 200</button>
+        </div>
+        <div class="demo-progress" id="demoProgress" style="display:none">
+          <span id="demoText">Running...</span>
+          <div style="background:var(--border);border-radius:2px;overflow:hidden"><div class="bar-fill" id="demoBar" style="width:0%"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONNECTION LOG -->
+  <div class="card">
+    <div class="card-header">
+      <span>Connection Log</span>
+      <div class="log-controls">
+        <select id="logFilter" onchange="renderLog()">
+          <option value="all">All</option>
+          <option value="allow">Allow</option>
+          <option value="alert">Alert</option>
+          <option value="block">Block</option>
+        </select>
+        <button class="btn-ghost" onclick="clearLog()">Clear</button>
+      </div>
+    </div>
+    <ul class="log-list" id="logList"><li class="empty-state">No connections yet — submit one or run a demo</li></ul>
+  </div>
+</main>
+
+<script>
+const state = {
+  entries: [],
+  metrics: { allow: 0, alert: 0, block: 0, totalScore: 0, scoreCount: 0, totalTime: 0 },
+};
+
+// ── API helpers ──
+async function api(method, path, body) {
+  const opts = { method, headers: { 'Content-Type': 'application/json' } };
+  if (body) opts.body = JSON.stringify(body);
+  const res = await fetch('/api/' + path, opts);
+  return res.json();
+}
+
+// ── Health polling ──
+async function checkHealth() {
+  try {
+    const data = await api('GET', 'health/connection');
+    document.getElementById('statusDot').className = 'status-dot online';
+    document.getElementById('statusText').textContent = 'Online';
+    document.getElementById('queueDepth').textContent = data.ai_queue_depth ?? '-';
+  } catch {
+    document.getElementById('statusDot').className = 'status-dot offline';
+    document.getElementById('statusText').textContent = 'Offline';
+  }
+}
+setInterval(checkHealth, 3000);
+checkHealth();
+
+// ── Policies ──
+async function loadPolicies() {
+  try {
+    const policies = await api('GET', 'policies');
+    const list = document.getElementById('policyList');
+    if (!policies.length) { list.innerHTML = '<li class="empty-state">No policies — click "+ Add" or run a demo</li>'; return; }
+    list.innerHTML = policies.map(p => {
+      const conds = p.conditions.map(c => `${c.field} ${c.operator} ${c.value}`).join(' AND ');
+      return `<li class="policy-item">
+        <span class="pid">${p.policy_id}</span>
+        <span class="conds">${conds}</span>
+        <span class="badge badge-${p.action}">${p.action}</span>
+      </li>`;
+    }).join('');
+  } catch { /* ignore on first load */ }
+}
+loadPolicies();
+
+function toggleAddPolicy() {
+  document.getElementById('addPolicyForm').classList.toggle('visible');
+}
+
+async function createPolicy() {
+  const body = {
+    policy_id: document.getElementById('npId').value,
+    conditions: [{ field: document.getElementById('npField').value, operator: document.getElementById('npOp').value, value: document.getElementById('npVal').value }],
+    action: document.getElementById('npAction').value,
+  };
+  try {
+    await api('POST', 'policies', body);
+    document.getElementById('addPolicyForm').classList.remove('visible');
+    document.getElementById('npId').value = '';
+    document.getElementById('npVal').value = '';
+    loadPolicies();
+  } catch (e) { alert('Error creating policy: ' + e.message); }
+}
+
+// ── Submit connection ──
+async function submitConnection() {
+  const btn = document.getElementById('submitBtn');
+  btn.disabled = true; btn.textContent = 'Sending...';
+  try {
+    const conn = {
+      source_ip: document.getElementById('cSrc').value,
+      destination_ip: document.getElementById('cDst').value,
+      destination_port: parseInt(document.getElementById('cPort').value),
+      protocol: document.getElementById('cProto').value,
+      timestamp: new Date().toISOString(),
+    };
+    const start = performance.now();
+    const result = await api('POST', 'connections', conn);
+    const ms = Math.round(performance.now() - start);
+    addEntry({ ...result, request: conn, response_time_ms: ms, scenario: 'Manual' });
+  } catch (e) { alert('Error: ' + e.message); }
+  btn.disabled = false; btn.textContent = 'Submit';
+}
+
+// ── Demo runner ──
+async function runDemo(count) {
+  const btns = [document.getElementById('demoBtn10'), document.getElementById('demoBtn50'), document.getElementById('demoBtn200'), document.getElementById('submitBtn')];
+  btns.forEach(b => b.disabled = true);
+
+  const prog = document.getElementById('demoProgress');
+  const bar = document.getElementById('demoBar');
+  const text = document.getElementById('demoText');
+  prog.style.display = 'block';
+  bar.style.width = '10%';
+  text.textContent = `Sending ${count} connections...`;
+
+  try {
+    bar.style.width = '30%';
+    const data = await api('POST', 'demo/run', { count, seed_policies: true, concurrency: 20 });
+    bar.style.width = '80%';
+    text.textContent = `Processing ${data.total} results...`;
+
+    await loadPolicies();
+
+    for (let i = 0; i < data.results.length; i++) {
+      addEntry(data.results[i]);
+      if (i % 20 === 0) await new Promise(r => setTimeout(r, 0));  // yield to render
+    }
+    bar.style.width = '100%';
+    text.textContent = `Done — ${data.total} connections | ${data.avg_response_ms}ms avg | p95: ${data.p95_response_ms}ms`;
+  } catch (e) {
+    text.textContent = 'Error: ' + e.message;
+  }
+  btns.forEach(b => b.disabled = false);
+  setTimeout(() => { prog.style.display = 'none'; }, 5000);
+}
+
+// ── Log entries ──
+function addEntry(entry) {
+  state.entries.unshift(entry);
+  if (state.entries.length > 500) state.entries.pop();
+
+  const d = entry.decision;
+  if (d === 'allow') state.metrics.allow++;
+  else if (d === 'alert') state.metrics.alert++;
+  else if (d === 'block') state.metrics.block++;
+  if (entry.anomaly_score != null) {
+    state.metrics.totalScore += entry.anomaly_score;
+    state.metrics.scoreCount++;
+  }
+  state.metrics.totalTime += (entry.response_time_ms || 0);
+
+  updateMetrics();
+  renderLog();
+}
+
+function updateMetrics() {
+  const m = state.metrics;
+  const total = m.allow + m.alert + m.block;
+  document.getElementById('mAllow').textContent = m.allow;
+  document.getElementById('mAlert').textContent = m.alert;
+  document.getElementById('mBlock').textContent = m.block;
+  document.getElementById('mTotal').textContent = total;
+  document.getElementById('mScore').textContent = m.scoreCount ? (m.totalScore / m.scoreCount).toFixed(3) : '—';
+  document.getElementById('mTime').textContent = total ? Math.round(m.totalTime / total) + 'ms' : '—';
+}
+
+function renderLog() {
+  const filter = document.getElementById('logFilter').value;
+  const filtered = filter === 'all' ? state.entries : state.entries.filter(e => e.decision === filter);
+  const list = document.getElementById('logList');
+
+  if (!filtered.length) {
+    list.innerHTML = '<li class="empty-state">No connections match this filter</li>';
+    return;
+  }
+
+  list.innerHTML = filtered.slice(0, 200).map(e => {
+    const req = e.request || {};
+    const time = new Date().toLocaleTimeString();
+    const route = `${req.source_ip || '?'} → ${req.destination_ip || '?'}:${req.destination_port || '?'}`;
+    const scoreText = e.anomaly_score != null ? `Score: ${e.anomaly_score.toFixed(3)}` : '';
+    const policyText = e.matched_policy ? `Policy: ${e.matched_policy}` : 'No policy';
+    const ms = e.response_time_ms ? `${e.response_time_ms}ms` : '';
+    const scenario = e.scenario ? `[${e.scenario}]` : '';
+
+    return `<li class="log-entry ${e.decision}">
+      <span class="time">${time}</span>
+      <span class="decision-tag ${e.decision}">${(e.decision || '').toUpperCase()}</span>
+      <span class="route">${route} ${req.protocol || ''} ${scenario}</span>
+      <span class="details">${policyText} ${scoreText} ${ms}</span>
+    </li>`;
+  }).join('');
+}
+
+function clearLog() {
+  state.entries = [];
+  state.metrics = { allow: 0, alert: 0, block: 0, totalScore: 0, scoreCount: 0, totalTime: 0 };
+  updateMetrics();
+  renderLog();
+  document.getElementById('logList').innerHTML = '<li class="empty-state">Log cleared</li>';
+}
+</script>
+</body>
+</html>
